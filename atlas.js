@@ -250,5 +250,76 @@ function initCommunity(){
  renderCommunity();
 }
 
-if(isNetworkPage){initNetworkUI();initCommunity();$('#archiveScope').value='network'}render();renderArchive();
+/* Chapter-source atlas: observations, not a count of chartered chapters. */
+const chapterSourceRows=(D.chapterIndex||[]).map(r=>({...r,county:countySet.has(r.county)?r.county:''}));
+const chapterKinds={chapter_record:'Chapter record',fundraising:'NFA donor-ledger heading',convention:'State convention program',extension:'Verified Extension-linked NFA group'};
+const chapterPalette=['#e2dccf','#cbd9ba','#8fba92','#4e876b','#1c5747'];
+let chapterPageIndex=0;
+function chapterColor(n){return chapterPalette[n===0?0:n===1?1:n===2?2:n<=4?3:4]}
+function chapterBaseRows(){
+ const y=$('#chapterYear').value,k=$('#chapterKind').value,terms=$('#chapterQuery').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+ return chapterSourceRows.filter(r=>(!y||r.year===+y)&&(!k||r.kind===k)&&terms.every(t=>Object.values(r).join(' ').toLowerCase().includes(t)));
+}
+function showChapterMap(){
+ const base=chapterBaseRows(),c=$('#chapterCounty').value,y=$('#chapterYear').value,selected=base.filter(r=>!c||(c==='unlocated'?!r.county:r.county===c));
+ const mapped=base.filter(r=>r.county),group=new Map;
+ for(const r of mapped){if(!group.has(r.county))group.set(r.county,[]);group.get(r.county).push(r)}
+ const geo=$('#chapterGeoMap');
+ for(const p of geo.querySelectorAll('path')){
+  const name=p.dataset.county,n=(group.get(name)||[]).length,desc=name+' County · '+n+' chapter-source observation'+(n===1?'':'s');
+  p.setAttribute('fill',chapterColor(n));p.classList.toggle('chosen',name===c);p.setAttribute('aria-label',desc);p.querySelector('title').textContent=desc;
+ }
+ for(const t of geo.querySelectorAll('text')){
+  if(!t.dataset.county)continue;
+  const n=(group.get(t.dataset.county)||[]).length;t.textContent=n?String(n):'';t.setAttribute('visibility',n?'visible':'hidden');
+ }
+ const f=features.find(f=>f.name===c),label=geo.querySelector('[data-selection-label]');
+ if(f){label.textContent=f.name;label.setAttribute('x',Math.max(50,Math.min(950,f.cx)));label.setAttribute('y',Math.max(23,f.cy-14));label.setAttribute('visibility','visible')}else label.setAttribute('visibility','hidden');
+ $('#chapterMapTitle').textContent=y?'Chapter evidence · '+y:'All known chapter dates';
+ $('#chapterCountyTitle').textContent=c==='unlocated'?'Unresolved locations':c?c+' County':'North Carolina';
+ $('#chapterStats').innerHTML=[[fmt(base.length),'Named chapter-source observations'],[fmt(mapped.length),'Observations with county associations'],[fmt(group.size),'Counties with matching evidence'],[fmt(base.length-mapped.length),'Unresolved locations']].map(([n,l])=>'<div><strong>'+n+'</strong><span>'+esc(l)+'</span></div>').join('');
+ const uniqueLinks=new Set(selected.map(r=>r.url)).size;
+ $('#chapterCountySummary').innerHTML='<p><strong>'+fmt(selected.length)+' matching observation'+(selected.length===1?'':'s')+'</strong> from '+fmt(uniqueLinks)+' distinct linked source'+(uniqueLinks===1?'':'s')+'.</p>'+(selected.length?'<p>Dates recorded: '+dates(selected).join(', ')+'.</p>':'<p>No matching source in this selection. Missing evidence does not establish that no chapter existed.</p>');
+ $('#chapterCountyPreview').innerHTML=(c?selected.slice(0,5):[]).map(r=>'<div class="chapter-side-item"><strong>'+esc(r.chapter)+'</strong><small>'+esc(r.year)+' · '+esc(chapterKinds[r.kind])+'</small>'+link(r.url,'Source ↗')+'</div>').join('')+(!c?'<p class="small-note">Click a highlighted county to see its named groups and archival links here. The full list is below.</p>':selected.length>5?'<p class="small-note">'+(selected.length-5)+' more in the register below.</p>':'');
+ $('#chapterOpenDossier').disabled=!countySet.has(c);
+ const perPage=12,pages=Math.max(1,Math.ceil(selected.length/perPage));chapterPageIndex=Math.min(chapterPageIndex,pages-1);
+ $('#chapterMatch').textContent=fmt(selected.length)+' observations · '+fmt(uniqueLinks)+' distinct linked sources'+(selected.length?' · showing '+(chapterPageIndex*perPage+1)+'–'+Math.min(selected.length,(chapterPageIndex+1)*perPage):'');
+ $('#chapterRows').innerHTML=selected.length?selected.slice(chapterPageIndex*perPage,(chapterPageIndex+1)*perPage).map(r=>'<article class="chapter-row"><div><span class="year">'+r.year+'</span><p>'+esc(r.date_basis)+'</p></div><div><h4>'+esc(r.chapter)+'</h4><p>'+esc(r.county?r.county+' County':'County unresolved')+(r.place?' · '+esc(r.place):'')+'</p><span class="record-status '+(r.status.startsWith('Original')?'original':'')+'">'+esc(r.status)+'</span><p>'+esc(chapterKinds[r.kind])+'</p>'+(r.person?'<p><strong>Named person:</strong> '+esc(r.person)+'</p>':'')+'</div><div><h4>'+esc(r.title)+'</h4><p>'+esc(r.detail)+'</p>'+(r.county_basis?'<p><strong>Location basis:</strong> '+esc(r.county_basis)+'</p>':'')+'<p><strong>Citation:</strong> '+esc(r.source)+' · '+esc(r.locator)+'</p></div><div class="chapter-cite">'+link(r.url,'Open archival source ↗')+'</div></article>').join(''):'<div class="register-empty">No matching chapter name, year and source. Try all years or broaden the search.</div>';
+ $('#chapterPage').textContent='Page '+(chapterPageIndex+1)+' of '+pages;$('#chapterPrevious').disabled=chapterPageIndex===0;$('#chapterNext').disabled=chapterPageIndex>=pages-1;
+ for(const b of $('#chapterYears').querySelectorAll('button')){const active=String(b.dataset.year)===String(y);b.classList.toggle('active',active);b.setAttribute('aria-pressed',active)}
+}
+function initChapterMap(){
+ if(!$('#chapterGeoMap'))return;
+ const year=$('#chapterYear'),county=$('#chapterCounty'),geo=$('#chapterGeoMap');
+ let yearList=dates(chapterSourceRows),counts=yearList.map(y=>chapterSourceRows.filter(r=>r.year===y).length),max=Math.max(1,...counts);
+ for(let y=1926;y<=1965;y++){let o=E('option','',String(y)+(yearList.includes(y)?'':' · no indexed names'));o.value=String(y);year.append(o)}
+ for(const c of countyNames){let o=E('option','',c+' County');o.value=c;county.append(o)}
+ const reset=()=>{chapterPageIndex=0;showChapterMap()};
+ for(const y of yearList){
+  let n=chapterSourceRows.filter(r=>r.year===y).length,b=E('button','chapter-year-button');b.dataset.year=String(y);
+  b.setAttribute('title',y+' · '+n+' chapter-source observations');b.setAttribute('aria-label',y+' · '+n+' chapter-source observations');
+  b.innerHTML='<span class="chapter-year-count">'+n+'</span><i style="--bar-height:'+Math.max(4,Math.round(n/max*38))+'px"></i><span>'+y+'</span>';
+  b.addEventListener('click',()=>{year.value=String(y);reset()});$('#chapterYears').append(b)
+ }
+ for(const f of features){
+  let p=S('path',{d:f.path,fill:chapterPalette[0],'fill-rule':'evenodd','data-county':f.name,role:'button',tabindex:'0'});
+  p.classList.add('county-path');let title=S('title');title.textContent=f.name+' County';p.append(title);geo.append(p);
+  let choose=()=>{county.value=f.name;reset()};p.addEventListener('click',choose);p.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose()}})
+ }
+ for(const f of features){
+  let label=S('text',{class:'chapter-count-svg','data-county':f.name,x:f.cx,y:f.cy+3,visibility:'hidden','text-anchor':'middle','aria-hidden':'true'});geo.append(label)
+ }
+ geo.append(S('text',{class:'chapter-map-selected','data-selection-label':'true','text-anchor':'middle',visibility:'hidden'}));
+ for(const id of ['chapterYear','chapterKind','chapterCounty'])$('#'+id).addEventListener('change',reset);
+ $('#chapterQuery').addEventListener('input',reset);
+ $('#chapterAll').addEventListener('click',()=>{year.value='';county.value='';$('#chapterKind').value='';$('#chapterQuery').value='';reset()});
+ $('#chapterOpenDossier').addEventListener('click',()=>{if(countySet.has(county.value)){selectCounty(county.value);if(year.value)jump(+year.value,'network',false);$('#county-profile').scrollIntoView()}});
+ $('#chapterPrevious').addEventListener('click',()=>{chapterPageIndex--;showChapterMap();$('#chapterMatch').scrollIntoView()});
+ $('#chapterNext').addEventListener('click',()=>{chapterPageIndex++;showChapterMap();$('#chapterMatch').scrollIntoView()});
+ // Optional direct links to a particular county/year for sharing and navigation.
+ const yearParam=params.get('chapterYear'),countyParam=params.get('chapterCounty');if(yearParam&&+yearParam>=1926&&+yearParam<=1965)year.value=yearParam;if(countyParam==='unlocated'||countySet.has(countyParam))county.value=countyParam;
+ showChapterMap();
+}
+
+if(isNetworkPage){initNetworkUI();initCommunity();initChapterMap();$('#archiveScope').value='network'}render();renderArchive();
 })();
