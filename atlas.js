@@ -321,5 +321,151 @@ function initChapterMap(){
  showChapterMap();
 }
 
-if(isNetworkPage){initNetworkUI();initCommunity();initChapterMap();$('#archiveScope').value='network'}render();renderArchive();
+
+/* County intersection: chapter-source geography is compared to Extension
+   catalog facets, not a historical census. Dated records use report periods.
+   Original event reports are attributed to their report county; regional
+   participant counties are depicted separately, never inferred as offices. */
+const overlapColors={both:'#d5a527',chapter:'#272722',extension:'#7897a7',none:'#e2ded3',direct:'#185742',joint:'#7caa87'};
+const overlapLabels={both:'Both NFA & Extension records',chapter:'NFA chapter records only',extension:'Extension records only',none:'No matching records',direct:'Explicit NFA participation',joint:'Joint NFA / 4-H record'};
+const overlapModeTitles={geography:'Geographic overlap',dated:'Same-year evidence',program:'Documented cooperation',named:'Named NFA participants'};
+const overlapYearBounds=record=>{
+ const yy=String(record.period||'').match(/\b(?:19|20)\d{2}\b/g)?.map(Number)||[record.year];
+ return [Math.min(...yy),Math.max(...yy)];
+};
+const overlapEventRows=networkRows.filter(r=>r.kind==='participation'&&r.level.startsWith('Original'));
+const overlapOriginalReports=[...new Map(overlapEventRows.map(r=>[r.url,r])).values()].map(r=>({
+ ...r,county:r.title.split(' County')[0],period:String(r.year),reviewed:true
+})).filter(r=>countySet.has(r.county));
+const overlapReports=(county,year=null)=>[
+ ...D.reports.filter(r=>countiesFor(r).includes(county)&&(year===null||(()=>{const [a,b]=overlapYearBounds(r);return a<=year&&year<=b})())),
+ ...overlapOriginalReports.filter(r=>r.county===county&&(year===null||r.year===year))
+].filter((r,i,rows)=>rows.findIndex(q=>q.url===r.url)===i);
+let overlapMode='geography';
+function overlapRecords(){
+ const y=overlapMode==='geography'?null:($('#overlapYear').value?+$('#overlapYear').value:null);
+ const includeOCR=$('#overlapOCR').checked;
+ const chapters=chapterSourceRows.filter(r=>r.county&&(includeOCR||!r.status.includes('OCR'))&&(!y||r.year===y));
+ const events=overlapEventRows.filter(r=>!y||r.year===y);
+ return countyNames.map(county=>{
+  const ch=chapters.filter(r=>r.county===county), reports=overlapReports(county,y), event=events.filter(r=>r.county===county);
+  const direct=event.some(r=>r.chapter||r.url.endsWith('cn0057-151-064'));
+  const named=event.filter(r=>r.chapter), coverage=D.coverage[county]||0;
+  const ext=overlapMode==='geography'?coverage:reports.length;
+  const category=ch.length&&ext?'both':ch.length?'chapter':ext?'extension':'none';
+  const mark=overlapMode==='program'?(direct?'direct':event.length?'joint':'none'):overlapMode==='named'?(named.length?'direct':'none'):category;
+  return {county,ch,reports,event,direct,named,coverage,ext,category,mark};
+ });
+}
+function overlapLegendItem(color,label,count){return '<span><i style="background:'+color+'"></i>'+esc(label)+(count===undefined?'':' <b>'+fmt(count)+'</b>')+'</span>'}
+function overlapSource(url,title,meta,detail){return '<div class="overlap-source"><a href="'+esc(url)+'" target="_blank" rel="noopener">'+esc(title)+' ↗</a><small>'+esc(meta)+'</small>'+(detail?'<p>'+esc(detail)+'</p>':'')+'</div>'}
+function overlapCountyPanel(row,counts,y){
+ const panel=$('#overlapCountyDetail'),isGeo=overlapMode==='geography',isCompare=isGeo||overlapMode==='dated';
+ $('#overlapCountyTitle').textContent=row?row.county+' County':'North Carolina';
+ $('#overlapOpenDossier').disabled=!row;
+ if(!row){
+  panel.innerHTML=isCompare?'<p><strong>'+fmt(counts.both)+' counties</strong> have records from both networks in this selection.</p><p>Click a county to read its chapter names, years, Extension records and any inspected participation evidence.</p><p class="overlap-caution">'+(isGeo?'Overlap measures the presence of records across indexed years, not participation.':'A same-year match is not proof of collaboration. The report may itself be the source of an NFA observation.')+'</p>':
+  '<p><strong>'+fmt(counts.direct+counts.joint)+' counties</strong> are highlighted in the inspected records for this selection.</p><p>Click a highlighted county to see the named groups, event details and original report links.</p><p class="overlap-caution">'+(overlapMode==='named'?'Only school-linked NFA groups actually named in inspected Extension reports are mapped.':'Dark green marks explicit NFA participation; light green marks counties in the combined 1952 NFA / 4-H report, without a county-specific chapter identification.')+'</p>';
+  return;
+ }
+ const {county,ch,reports,event,coverage,mark,ext}=row;
+ let html='<div class="overlap-status" style="--status-color:'+overlapColors[mark]+'">'+esc(isCompare?overlapLabels[mark]:mark==='direct'&&overlapMode==='named'?'Named NFA groups documented':overlapLabels[mark])+'</div>';
+ html+='<dl class="overlap-detail-counts"><div><dt>Named chapter-source observations</dt><dd>'+ch.length+'</dd></div><div><dt>'+(isGeo?'Extension location-facet records':'Dated Extension reports')+'</dt><dd>'+fmt(isGeo?coverage:reports.length)+'</dd></div><div><dt>Inspected participation event records</dt><dd>'+new Set(event.map(r=>r.url)).size+'</dd></div></dl>';
+ if(event.length){
+  html+='<h4>Documented program evidence</h4>';
+  for(const r of [...new Map(event.map(r=>[r.url,r])).values()]){
+   const same=event.filter(q=>q.url===r.url),names=same.map(q=>q.chapter).filter(Boolean);
+   html+=overlapSource(r.url,r.title,r.year+' · '+r.level,r.evidence+(names.length?' Named groups: '+names.join('; ')+'.':'')+' '+r.relationship);
+  }
+ }
+ if(ch.length){
+  html+='<h4>NFA chapter and school-group records</h4>';
+  for(const r of ch)html+=overlapSource(r.url,r.chapter,r.year+' · '+r.status+' · '+r.locator,r.source+' — '+r.detail);
+ }else html+='<p class="small-note">No named chapter observation matches this selection.</p>';
+ if(isGeo&&coverage)html+='<h4>Extension catalog coverage</h4>'+overlapSource(sourceIndex,'NC State African American agricultural extension workers index',fmt(coverage)+' location-facet records for '+county+' County','The county facet counts records, not people or offices.');
+ if(reports.length){
+  html+='<h4>'+ (isGeo?'Dated Extension sources':'Extension report sources')+'</h4>';
+  for(const r of reports)html+=overlapSource(r.url,r.title,r.period+' · '+(r.reviewed?r.level:r.evidence||'Indexed catalog report'),r.reviewed?'Inspected original report; county attributed to the report title.':'Catalog metadata, original report not necessarily reviewed.');
+ }else if(!isGeo)html+='<p class="small-note">No matching dated county report is in this sample.</p>';
+ const local=regionRows(county,y).filter(r=>r.kind==='local_contact');
+ if(local.length){html+='<h4>Related contact leads (not counted as reports)</h4>';for(const r of local)html+=overlapSource(r.url,r.title,r.year+' · '+r.level,r.evidence);}
+ html+='<p class="overlap-caution">'+(row.category==='both'?'Both kinds of records exist, but co-location alone does not establish cooperation. ':'')+'Unmapped or missing evidence is not historical absence.</p>';
+ panel.innerHTML=html;
+}
+function renderOverlap(){
+ const geo=$('#overlapGeoMap'),isGeo=overlapMode==='geography',isCompare=isGeo||overlapMode==='dated',y=isGeo?null:($('#overlapYear').value?+$('#overlapYear').value:null);
+ const rows=overlapRecords(),county=$('#overlapCounty').value,byCounty=new Map(rows.map(r=>[r.county,r]));
+ const counts={both:0,chapter:0,extension:0,none:0,direct:0,joint:0};
+ for(const r of rows)counts[r.mark]++;
+ const nc=counts.both+counts.chapter,ne=counts.both+counts.extension,shared=counts.both;
+ const eventRows=rows.flatMap(r=>overlapMode==='named'?r.named:r.event),events=new Set(eventRows.map(r=>r.url)),names=new Set(eventRows.map(r=>r.chapter).filter(Boolean));
+ const data=isCompare?[[nc,'Counties with named chapter evidence'],[ne,isGeo?'Counties in Extension location index':'Counties with dated Extension reports'],[shared,'Counties with both'],[nc?Math.round(shared/nc*100)+'%':'—','Share of NFA counties with Extension records']]:[[counts.direct+counts.joint,'Counties highlighted'],[events.size,'Distinct inspected event records'],[names.size,'Named NFA school groups'],[counts.joint,'Joint NFA / 4-H-only county associations']];
+ $('#overlapStats').innerHTML=data.map(([num,label])=>'<div><strong>'+esc(num)+'</strong><span>'+esc(label)+'</span></div>').join('');
+ $('#overlapMapTitle').textContent=overlapModeTitles[overlapMode]+' · '+(y||'all indexed dates');
+ $('#overlapMapSubtitle').textContent=isGeo?'Shared records across all dates; independently compare chapter geography with the county location facets.':overlapMode==='dated'?'Chapter observations dated '+y+' compared with report periods that include '+y+'.':overlapMode==='program'?'Inspected Extension reports that document NFA or combined NFA and 4-H activity.':'Only NFA school groups identified by name in inspected Extension reports.';
+ for(const p of geo.querySelectorAll('path')){
+  const r=byCounty.get(p.dataset.county),desc=r.county+' County · '+overlapLabels[r.mark]+(isCompare?' · '+r.ch.length+' chapter observation(s) · '+fmt(r.ext)+(isGeo?' Extension facet record(s)':' dated report(s)'):'')+(r.event.length?' · Inspected program evidence':'');
+  p.setAttribute('fill',overlapColors[r.mark]);p.classList.toggle('chosen',r.county===county);p.setAttribute('aria-label',desc);p.querySelector('title').textContent=desc;
+ }
+ for(const circle of geo.querySelectorAll('circle')){
+  const r=byCounty.get(circle.dataset.county);
+  circle.setAttribute('visibility',isCompare&&r.event.length?'visible':'hidden');
+  circle.setAttribute('fill',r.direct?overlapColors.direct:overlapColors.joint);
+ }
+ const feature=features.find(f=>f.name===county),label=geo.querySelector('[data-selection-label]');
+ if(feature){label.textContent=feature.name;label.setAttribute('x',Math.max(50,Math.min(950,feature.cx)));label.setAttribute('y',Math.max(23,feature.cy-12));label.setAttribute('visibility','visible')}else label.setAttribute('visibility','hidden');
+ const categories=isCompare?['both','chapter','extension','none']:overlapMode==='program'?['direct','joint','none']:['direct','none'];
+ $('#overlapLegend').innerHTML=categories.map(k=>overlapLegendItem(overlapColors[k],overlapMode==='named'&&k==='direct'?'Named NFA school groups':overlapMode==='program'&&k==='joint'?'Joint NFA / 4-H county associations':overlapLabels[k],counts[k])).join('')+(isCompare?'<span class="overlap-marker-key"><i></i> Explicit NFA participation</span><span class="overlap-marker-key joint"><i></i> Combined NFA / 4-H report</span>':'');
+ $('#overlapDistribution').innerHTML=categories.filter(k=>counts[k]).map(k=>'<div style="width:'+counts[k]+'%;background:'+overlapColors[k]+'" title="'+esc(overlapLabels[k]+': '+counts[k]+' counties')+'">'+(counts[k]>=6?'<b style="color:'+(k==='none'||k==='both'||k==='joint'?'#24221b':'#fff')+'">'+counts[k]+'</b>':'')+'</div>').join('');
+ $('#overlapMapNote').textContent=isGeo?'Gold counties have both record types, not necessarily in the same year. Dark green dots indicate explicit NFA participation; light green dots indicate the combined 1952 NFA / 4-H record.':overlapMode==='dated'?'Undated Extension facets are excluded. Reviewed event reports are counted in their report county only, and may themselves name NFA groups. Dots show original participation evidence, including regional participant counties.':overlapMode==='program'?'The 1952 dairy show names four participant counties collectively. Bertie and Nash also have explicit NFA participation documented in 1955 and 1953. Light green is not confirmation of a named NFA chapter.':'The two named 1953 school quartets are observations of NFA groups, not separately verified chapter charters. Other inspected events do not identify individual chapter names.';
+ overlapCountyPanel(byCounty.get(county),counts,y);
+ const listFilter=$('#overlapListFilter');
+ for(const o of listFilter.querySelectorAll('option'))o.disabled=!isCompare&&['chapter','extension'].includes(o.value);
+ if(!isCompare&&['chapter','extension'].includes(listFilter.value))listFilter.value='featured';
+ const filter=listFilter.value;
+ $('#overlapListTitle').textContent=filter==='all'?'All 100 counties':filter==='featured'?(isCompare?'Counties in both networks':'Counties with highlighted evidence'):overlapLabels[filter];
+ $('#overlapCountyList').innerHTML='';
+ const listed=rows.filter(r=>filter==='all'||(filter==='featured'?(isCompare?r.mark==='both':r.mark!=='none'):r.mark===filter));
+ if(!listed.length)$('#overlapCountyList').append(E('p','small-note','No counties meet the selected criteria. Try a different year or view.'));
+ for(const r of listed){
+  const b=E('button','overlap-county-button',r.county);
+  b.setAttribute('aria-pressed',String(r.county===county));b.setAttribute('title',overlapLabels[r.mark]);b.style.setProperty('--status-color',overlapColors[r.mark]);
+  b.addEventListener('click',()=>{$('#overlapCounty').value=r.county;renderOverlap();$('#overlapGeoMap').scrollIntoView({block:'center',behavior:'auto'})});$('#overlapCountyList').append(b);
+ }
+ for(const b of $('#overlapModes')?.querySelectorAll('button')||[])b.setAttribute('aria-pressed',String(b.dataset.overlapMode===overlapMode));
+ $('#overlapYear').disabled=isGeo;
+ for(const o of $('#overlapYear').querySelectorAll('option'))if(!o.value)o.disabled=overlapMode==='dated';
+ $('#overlapOCR').disabled=!isCompare;
+}
+function initOverlap(){
+ const geo=$('#overlapGeoMap');if(!geo)return;
+ const y=$('#overlapYear'),county=$('#overlapCounty');
+ for(const v of years){const o=E('option','',String(v));o.value=String(v);y.append(o)}
+ for(const c of countyNames){const o=E('option','',c+' County');o.value=c;county.append(o)}
+ for(const f of features){
+  const p=S('path',{d:f.path,fill:overlapColors.none,'fill-rule':'evenodd','data-county':f.name,role:'button',tabindex:'0'});
+  p.classList.add('county-path');const title=S('title');title.textContent=f.name+' County';p.append(title);geo.append(p);
+  const choose=()=>{county.value=f.name;renderOverlap()};
+  p.addEventListener('click',choose);p.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();choose()}});
+ }
+ for(const f of features)geo.append(S('circle',{'data-county':f.name,cx:f.cx,cy:f.cy,r:5.5,class:'overlap-event-marker',visibility:'hidden','aria-hidden':'true'}));
+ geo.append(S('text',{class:'chapter-map-selected','data-selection-label':'true','text-anchor':'middle',visibility:'hidden'}));
+ for(const b of $('#overlapModes').querySelectorAll('button'))b.addEventListener('click',()=>{
+  overlapMode=b.dataset.overlapMode;
+  if(overlapMode==='geography')y.value='';
+  if(overlapMode==='dated'&&!y.value)y.value='1953';
+  renderOverlap();
+ });
+ for(const id of ['overlapYear','overlapCounty','overlapOCR','overlapListFilter'])$('#'+id).addEventListener('change',()=>{if(overlapMode==='dated'&&!y.value)y.value='1953';renderOverlap()});
+ $('#overlapReset').addEventListener('click',()=>{overlapMode='geography';y.value='';county.value='';$('#overlapOCR').checked=true;$('#overlapListFilter').value='featured';renderOverlap()});
+ $('#overlapOpenDossier').addEventListener('click',()=>{if(countySet.has(county.value)){selectCounty(county.value);if(y.value)jump(+y.value,'network',false);else{state.networkAll=true;render()}$('#county-profile').scrollIntoView()}});
+ const m=params.get('overlapMode'),yp=params.get('overlapYear'),cp=params.get('overlapCounty');
+ if(Object.hasOwn(overlapModeTitles,m))overlapMode=m;
+ if(overlapMode!=='geography'&&years.includes(+yp))y.value=yp;
+ if(overlapMode==='dated'&&!y.value)y.value='1953';
+ if(countySet.has(cp))county.value=cp;
+ renderOverlap();
+}
+
+if(isNetworkPage){initOverlap();initNetworkUI();initCommunity();initChapterMap();$('#archiveScope').value='network'}render();renderArchive();
 })();

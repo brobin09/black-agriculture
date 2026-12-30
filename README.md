@@ -41,3 +41,6 @@ The new chapter map indexes named NFA or predecessor New North State Farmers cha
 
 ## Visual identity
 The atlas uses a black-and-gold palette inspired by the historic NFA colors. Quantitative chapter and archive maps use sequential gold; green, blue-gray, and other categorical hues continue to indicate distinct evidence types rather than decorative colors.
+
+## County overlap map
+The NFA page's `#overlap-map` section compares all 100 counties using the chapter-year-source index and the 59 county facets of NC State's Extension subject index. With provisional donor-ledger OCR included, 43 counties have named chapter-source observations, 37 overlap the Extension facets (86% of NFA counties), 6 have chapter evidence only, 22 have Extension facet records only, and 35 have neither in these datasets. Excluding the OCR leaves 17 NFA counties, 13 overlapping Extension. The same-year layer uses report periods plus the three inspected Extension event reports assigned to their report county, not undated location facets. Separate program and named-group views distinguish explicit NFA participation from the four-county 1952 combined NFA/4-H participation record; no individual 1952 chapter is inferred. County selection displays linked sources. These are archival intersections, not an operational census or an assertion of institutional cooperation.
