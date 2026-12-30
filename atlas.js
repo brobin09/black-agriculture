@@ -23,6 +23,7 @@ const scale=Math.min(948/(maxX-minX),302/(maxY-minY)),offX=(1000-(maxX-minX)*sca
 const project=p=>[(p[0]*cos-minX)*scale+offX,(-p[1]-minY)*scale+offY];
 const features=D.geo.features.map(f=>{const p=polys(f.geometry);let path=p.map(poly=>poly.map(ring=>ring.map((xy,i)=>{const [x,y]=project(xy);return (i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1)}).join(' ')+' Z').join(' ')).join(' ');let main=p.reduce((a,b)=>a[0].length>b[0].length?a:b);const b=main[0].map(project);let cx=b.reduce((s,p)=>s+p[0],0)/b.length,cy=b.reduce((s,p)=>s+p[1],0)/b.length;return {name:f.properties.NAME,path,cx,cy}});
 function buildMap(svg,interactive=true){for(const f of features){let path=S('path',{d:f.path,fill:'#e2ded3','fill-rule':'evenodd','data-county':f.name});path.classList.add(interactive?'county-path':'outline-county');if(interactive){path.setAttribute('role','button');path.setAttribute('tabindex','0');path.addEventListener('click',()=>{selectCounty(f.name);});path.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectCounty(f.name)}})}else{path.setAttribute('stroke','#faf7ee');path.setAttribute('stroke-width','1.05');path.setAttribute('fill',f.name==='Guilford'?'#b9934c':'#b5c4c4')}let title=S('title');title.textContent=f.name+' County';path.append(title);svg.append(path)}const label=S('text',{class:'map-label-svg','data-selection-label':'true','text-anchor':'middle',visibility:'hidden'});svg.append(label)}
+if($('#dairyGeoMap')&&!$('#countyMap')){initDairy();return;}
 buildMap($('#countyMap'));buildMap($('#compareMap'));if($('#todayMap'))buildMap($('#todayMap'),false);
 function colorMap(svg,counts,view,labeling=true){for(const p of svg.querySelectorAll('path')){const c=p.dataset.county,n=counts[c]||0;let desc=view==='network'?networkLabels[n]||networkLabels[0]:view==='nfa'?(n?'Workshop county, documented in 1958':'No mapped workshop in this source'):view==='all'?(n?fmt(n)+' catalog records':'No location facet in index'):(n?fmt(n)+' indexed reports':'No indexed report in this sample');p.setAttribute('fill',shade(n,view));p.classList.toggle('chosen',c===state.selected&&labeling);p.setAttribute('aria-label',c+' County: '+desc);p.querySelector('title').textContent=c+' County · '+desc}
 const label=svg.querySelector('[data-selection-label]');const f=features.find(f=>f.name===state.selected);if(labeling&&f){label.textContent=f.name;label.setAttribute('x',Math.max(50,Math.min(950,f.cx)));label.setAttribute('y',Math.max(34,f.cy-10));label.setAttribute('visibility','visible');}else label.setAttribute('visibility','hidden')}
@@ -517,5 +518,5 @@ function initDairy(){
  renderDairy();
 }
 
-if(isNetworkPage){initDairy();initOverlap();initNetworkUI();initCommunity();initChapterMap();$('#archiveScope').value='network'}render();renderArchive();
+if(isNetworkPage){initOverlap();initNetworkUI();initCommunity();initChapterMap();$('#archiveScope').value='network'}render();renderArchive();
 })();
