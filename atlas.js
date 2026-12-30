@@ -467,5 +467,55 @@ function initOverlap(){
  renderOverlap();
 }
 
-if(isNetworkPage){initOverlap();initNetworkUI();initCommunity();initChapterMap();$('#archiveScope').value='network'}render();renderArchive();
+function initDairy(){
+ const data=window.DAIRY_DATA;if(!data||!$('#dairyGeoMap'))return;
+ const events=data.events,year=$('#dairyYear'),status=$('#dairyStatus'),town=$('#dairyTown'),nfa=$('#dairyNFA'),svg=$('#dairyGeoMap');
+ const towns=[...new Set(events.map(e=>e.town))].sort();
+ for(const y of [...new Set(events.map(e=>e.year))].sort((a,b)=>a-b)){const o=E('option','',String(y));o.value=String(y);year.append(o)}
+ for(const t of towns){const o=E('option','',t);o.value=t;town.append(o)}
+ const isOriginal=e=>e.status==='Original inspected',hasNFA=e=>e.nfa!==null||!e.nfaEvidence.startsWith('No separate');
+ const base=()=>events.filter(e=>(!year.value||+year.value===e.year)&&(!status.value||(status.value==='catalog'?!isOriginal(e):isOriginal(e)))&&(!nfa.checked||hasNFA(e)));
+ const fmtCount=v=>v===null?'—':fmt(v);
+ const displayDate=e=>/^\d{4}-\d\d-\d\d$/.test(e.date)?new Date(e.date+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):e.date;
+ const card=e=>'<article class="dairy-event-card"><small>'+esc(displayDate(e))+' · '+esc(e.status)+'</small><h4>'+esc(e.show)+'</h4><p><b>'+esc(e.venue)+'</b> · '+esc(e.county)+'</p><div class="dairy-counts"><div><b>'+fmtCount(e.animals)+'</b><span>Animals</span></div><div><b>'+fmtCount(e.nfa)+'</b><span>NFA entries</span></div><div><b>'+fmtCount(e.fourh)+'</b><span>4-H entries</span></div></div><p>'+esc(e.summary)+'</p><p><b>NFA:</b> '+esc(e.nfaEvidence)+'</p><p><b>Participant origins:</b> '+esc(e.participants.length?e.participants.join(', '):'Not named by this source')+'</p>'+link(e.source,e.locator+' ↗')+e.extra.map(x=>link(x.url,x.label+' ↗')).join('')+'</article>';
+ const choose=t=>{town.value=t;renderDairy()};
+ function renderDairy(){
+  const all=base(),filtered=all.filter(e=>!town.value||e.town===town.value),byTown=new Map();
+  for(const e of all){if(!byTown.has(e.town))byTown.set(e.town,[]);byTown.get(e.town).push(e)}
+  const participant=new Set(filtered.flatMap(e=>e.participants));
+  const sums=filtered.filter(e=>e.nfa!==null).reduce((sum,e)=>sum+e.nfa,0);
+  const nfaKnown=filtered.filter(e=>e.nfa!==null).length;
+  const stats=[[filtered.length,'Mapped event records'],[new Set(filtered.map(e=>e.town)).size,'Host towns'],[filtered.filter(hasNFA).length,'NFA-linked records'],[nfaKnown?fmt(sums):'—','Recorded NFA animal entries'+(nfaKnown?' · '+nfaKnown+' reports':'')]];
+  $('#dairyStats').innerHTML=stats.map(([v,l])=>'<div><strong>'+esc(v)+'</strong><span>'+esc(l)+'</span></div>').join('');
+  $('#dairyMapTitle').textContent='Show locations · '+(year.value||'all dates');
+  svg.replaceChildren();
+  for(const f of features){let path=S('path',{d:f.path,fill:participant.has(f.name)?'#b7c9ae':'#e4dccc',stroke:'#fff9e8','stroke-width':1,'vector-effect':'non-scaling-stroke'});let title=S('title');title.textContent=f.name+' County'+(participant.has(f.name)?' · participant origin named':'');path.append(title);svg.append(path)}
+  for(const [t,list] of byTown){
+   const e=list[0],p=project([e.lon,e.lat]),original=list.some(isOriginal),selected=town.value===t;
+   const g=S('g',{class:'dairy-pin'+(!original?' catalog':''),tabindex:0,role:'button','aria-label':t+', '+list.length+' show record'+(list.length===1?'':'s'),'aria-pressed':String(selected),transform:'translate('+p[0]+' '+p[1]+')'});
+   const circle=S('circle',{r:selected?13:11,fill:original?'#95691b':'#fff8de',opacity:!town.value||selected?1:.6});
+   if(!original)circle.setAttribute('stroke','#8a661c');
+   const count=S('text',{'text-anchor':'middle',dy:'.35em'});count.textContent=list.length;
+   const tip=S('title');tip.textContent=t+' · '+list.map(v=>v.year).join(', ');g.append(circle,count,tip);
+   g.addEventListener('click',()=>choose(selected?'':t));g.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();choose(selected?'':t)}});svg.append(g)
+  }
+  const b=$('#dairyTownButtons');b.replaceChildren();
+  for(const [t,list] of [...byTown].sort((a,b)=>a[0].localeCompare(b[0]))){const btn=E('button','',t+' · '+list.length);btn.setAttribute('aria-pressed',String(town.value===t));btn.addEventListener('click',()=>choose(town.value===t?'':t));b.append(btn)}
+  $('#dairyDetailTitle').textContent=town.value||'North Carolina';
+  let detail=$('#dairyDetail');
+  if(town.value)detail.innerHTML=filtered.length?filtered.map(card).join(''):'<p>No mapped shows match these filters. Try a different year or clear the filters.</p>';
+  else detail.innerHTML='<p><b>'+fmt(filtered.length)+'</b> mapped event records in <b>'+new Set(filtered.map(e=>e.town)).size+'</b> towns. '+nfaKnown+' records provide a separate NFA cattle-entry count.</p><p>Select a town on the map or in the register to read its dated evidence, animal counts, venue information and original sources.</p><p>Participant-county shading is not the same as the host location. Select Rich Square (1952) for the four-county NFA and 4-H example.</p><p class="overlap-caution">NFA membership is documented at the organization level; named individual chapters are not assigned unless a source identifies them.</p>';
+  const r=$('#dairyRows');
+  r.innerHTML=filtered.length?'<table class="dairy-table"><thead><tr><th>Year / date</th><th>Host town / show</th><th>Animals</th><th>NFA</th><th>4-H</th><th>Evidence / source</th></tr></thead><tbody>'+filtered.map(e=>'<tr><td>'+esc(displayDate(e))+'</td><td><button data-dairy-town="'+esc(e.town)+'">'+esc(e.town)+'</button><small>'+esc(e.show)+'</small></td><td class="num">'+fmtCount(e.animals)+'</td><td class="num">'+fmtCount(e.nfa)+'</td><td class="num">'+fmtCount(e.fourh)+'</td><td>'+esc(e.status)+'<small>'+link(e.source,e.locator+' ↗')+'</small></td></tr>').join('')+'</tbody></table>':'<p class="small-note">No matching records.</p>';
+  for(const btn of r.querySelectorAll('[data-dairy-town]'))btn.addEventListener('click',()=>{choose(btn.dataset.dairyTown);$('#dairyDetailTitle').scrollIntoView({block:'nearest'})});
+ }
+ for(const el of [year,status,nfa])el.addEventListener('change',()=>{town.value='';renderDairy()});
+ town.addEventListener('change',renderDairy);$('#dairyReset').addEventListener('click',()=>{year.value='';status.value='';town.value='';nfa.checked=false;renderDairy()});
+ $('#dairyLeads').innerHTML='<div class="dairy-lead-list">'+data.leads.map(e=>'<article><small>'+e.year+' · catalog year; venue unresolved</small><h4>'+esc(e.title)+'</h4><p>'+esc(e.summary)+'</p>'+link(e.source,'NC A&T catalog record ↗')+'</article>').join('')+'</div>';
+ if(params.has('dairyYear')&&[...new Set(events.map(e=>e.year))].includes(+params.get('dairyYear')))year.value=params.get('dairyYear');
+ if(towns.includes(params.get('dairyTown')))town.value=params.get('dairyTown');
+ renderDairy();
+}
+
+if(isNetworkPage){initDairy();initOverlap();initNetworkUI();initCommunity();initChapterMap();$('#archiveScope').value='network'}render();renderArchive();
 })();
