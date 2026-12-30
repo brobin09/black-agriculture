@@ -1,0 +1,36 @@
+# Black Agriculture — North Carolina Through Time
+
+Independent public-history research exhibition modeled on Black Durham. An independent public-history exhibit, not an official NC A&T site. Live website: https://brobin09.github.io/black-agriculture/.
+
+## Run locally
+Open `index.html` in a modern browser. All interactive data and images are local; original archival links require an internet connection. For a single-file version, use the accompanying `Black-Agriculture-Through-Time.html`.
+
+## Contents
+- 100 modern county boundaries (Plotly public GeoJSON data, North Carolina features only).
+- 59 county location facets from NC State's 2,305-record African American agricultural extension workers subject index.
+- 114 county annual-report catalog records; date periods normalized to report ending years.
+- 42 priority NFA and related records, including source scans inspected for the 1935 vocational agriculture map and C. E. Dean's June 1958 weekly report.
+- 7,682 title-index records from all 77 pages of NC A&T's NFA documents catalog. No full-text archive search is claimed.
+- 1934–35 historical departmental map and 1958 teacher-trainer report: NC A&T Digital Collections; direct record links included in the exhibition.
+
+The dated Extension-report view depicts available report records, not a continuous census of service. The all-year view maps archive density rather than institutional activity. The 1935 map's hand-colored marks have not been geocoded. The 1958 workshops are represented at county level, not precise locations. The 1936 proposals, 1959 membership roster and 1960 school list are archive leads, not contents transcribed from their originals. A catalog record naming “Robertson County” is withheld from county mapping pending verification.
+
+## Publication and reuse
+Public release uses static HTML, CSS and JS on GitHub Pages. The original archival scans are not redistributed: the [NC A&T record](https://digital.library.ncat.edu/documents/70) identifies the university as the copyright holder, so the site links to the original records and shows original source summaries instead. County geography, cited research, and CSV data remain available.
+
+## Files
+- index.html, style.css, atlas.js, data.js
+- assets/ — county GeoJSON only; archival scans are linked
+- data/ — exportable CSV datasets
+
+## NFA–Extension focus (revised December 29, 2026)
+- 66 evidence observations across 60 unique archival records, with 25 counties associated. Includes 7 mapped participation observations from 3 verified event records and 13 broader full-text search leads. No count is a census.
+- Original Extension report scans: Nash 1953 image 4 (two school-linked NFA quartets); Bertie 1952 image 24 (four counties, NFA and 4-H combined); Bertie 1955 image 14 (three unnamed Bertie NFA teams and one 4-H team). See NFA-Extension-Evidence.csv for URLs, statements and limits. The reports were found via NC State's exact-phrase search “New Farmers of America”; search for “New Farmers” yielded 13 further records with unreviewed context.
+- Eight research questions are included in each county dossier. Race-specific farm tenure and output, complete chapter membership and surviving sites are not established; each question identifies the evidence needed.
+- County colors distinguish verified participation from local correspondence, independent chapter and Extension records, vocational outreach and unreviewed search leads. All dates / year comparison view uses observations, not counts of people. The 1946 roster and related NC A&T catalog scans remain untranscribed where PDF access failed.
+
+## Separate NFA–Extension page
+The main atlas is `index.html`; `nfa-extension.html` focuses on NFA participation, with a dedicated time/map view, county evidence dossiers, verified events and searchable source register. Both pages use the same data and shared interactive code. County links carry the county selection and year to the other page. Main atlas preserves the eight broader research questions. Open index.html locally or use the published site.
+
+## Wider statewide NFA and orphanage network (research expansion)
+The separate NFA page now adds a statewide history chronology and a 174-entry evidence/discovery register. The 1944–45 orphanage report (DigitalNC record 240781, OCR mirror at Internet Archive) supplies 69 explicitly NFA-labeled donor-ledger headings and 6 other school headings; individual OCR transcriptions require scan verification. County assignments use named localities/schools where reasonably identifiable; ambiguous places remain unassigned. The report does not establish Extension participation. Its audit distinguishes $13,000 maturity value from $9,637 then-current value of 13 bonds, 8 contributed in the reporting year. Related annual reports and scrapbook, NC FFA state convention and program links, 50 DigitalNC yearbook leads and the first 20 newspaper page search hits remain labeled as unreviewed leads. A discovery search hit is not proof of a chapter or program. The new register is downloadable as CSV and searchable on the NFA page. This repository is the public release.
