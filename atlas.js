@@ -13,7 +13,7 @@ const params=new URLSearchParams(typeof location!=='undefined'?location.search:'
 const paramCounty=params.get('county'),paramYear=Number(params.get('year'));
 let state={year:params.has('year')&&Number.isInteger(paramYear)&&paramYear>=1925&&paramYear<=1965?paramYear:1953,compareYear:1960,view:isNetworkPage?'network':params.get('scope')==='year'?'dated':'all',selected:params.has('county')?(countySet.has(paramCounty)?paramCounty:''):'Nash',compare:false,networkAll:params.get('scope')!=='year'},timer=null,archivePage=0;
 function updatePeerLinks(){for(const a of $$('.county-peer')){const href=a.getAttribute('href').split('?')[0].split('#')[0];const q=new URLSearchParams({year:String(state.year),scope:state.view==='dated'||state.view==='network'&&!state.networkAll?'year':'all'});q.set('county',state.selected);a.href=href+'?'+q.toString()+'#county-profile';}}
-const pal=['#ded9cb','#b6cdd2','#83a9b8','#477b98','#174f76','#102d4e'],allPal=['#ded9cb','#d2dfe0','#adc6cc','#7c9fac','#427d98','#164e78'],nfaPal=['#ded9cb','#be8d2d'];
+const pal=['#e2ded3','#f9e9b1','#f1d170','#d7a52e','#aa791b','#65460f'],allPal=['#e2ded3','#f9e9b1','#f1d170','#d7a52e','#aa791b','#65460f'],nfaPal=['#e2ded3','#e4b53a'];
 const shade=(n,view)=>view==='network'?networkColors[n]||networkColors[0]:view==='all'?allPal[n===0?0:n<10?1:n<25?2:n<45?3:n<65?4:5]:view==='nfa'?nfaPal[n?1:0]:pal[n===0?0:n===1?1:n===2?2:n===3?3:n===4?4:5];
 const projLat=35.5*Math.PI/180,cos=Math.cos(projLat),pts=[];
 function polys(g){return g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[]}
@@ -22,7 +22,7 @@ const minX=Math.min(...pts.map(p=>p[0])),maxX=Math.max(...pts.map(p=>p[0])),minY
 const scale=Math.min(948/(maxX-minX),302/(maxY-minY)),offX=(1000-(maxX-minX)*scale)/2,offY=(365-(maxY-minY)*scale)/2+4;
 const project=p=>[(p[0]*cos-minX)*scale+offX,(-p[1]-minY)*scale+offY];
 const features=D.geo.features.map(f=>{const p=polys(f.geometry);let path=p.map(poly=>poly.map(ring=>ring.map((xy,i)=>{const [x,y]=project(xy);return (i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1)}).join(' ')+' Z').join(' ')).join(' ');let main=p.reduce((a,b)=>a[0].length>b[0].length?a:b);const b=main[0].map(project);let cx=b.reduce((s,p)=>s+p[0],0)/b.length,cy=b.reduce((s,p)=>s+p[1],0)/b.length;return {name:f.properties.NAME,path,cx,cy}});
-function buildMap(svg,interactive=true){for(const f of features){let path=S('path',{d:f.path,fill:'#ded9cb','fill-rule':'evenodd','data-county':f.name});path.classList.add(interactive?'county-path':'outline-county');if(interactive){path.setAttribute('role','button');path.setAttribute('tabindex','0');path.addEventListener('click',()=>{selectCounty(f.name);});path.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectCounty(f.name)}})}else{path.setAttribute('stroke','#faf7ee');path.setAttribute('stroke-width','1.05');path.setAttribute('fill',f.name==='Guilford'?'#b9934c':'#b5c4c4')}let title=S('title');title.textContent=f.name+' County';path.append(title);svg.append(path)}const label=S('text',{class:'map-label-svg','data-selection-label':'true','text-anchor':'middle',visibility:'hidden'});svg.append(label)}
+function buildMap(svg,interactive=true){for(const f of features){let path=S('path',{d:f.path,fill:'#e2ded3','fill-rule':'evenodd','data-county':f.name});path.classList.add(interactive?'county-path':'outline-county');if(interactive){path.setAttribute('role','button');path.setAttribute('tabindex','0');path.addEventListener('click',()=>{selectCounty(f.name);});path.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectCounty(f.name)}})}else{path.setAttribute('stroke','#faf7ee');path.setAttribute('stroke-width','1.05');path.setAttribute('fill',f.name==='Guilford'?'#b9934c':'#b5c4c4')}let title=S('title');title.textContent=f.name+' County';path.append(title);svg.append(path)}const label=S('text',{class:'map-label-svg','data-selection-label':'true','text-anchor':'middle',visibility:'hidden'});svg.append(label)}
 buildMap($('#countyMap'));buildMap($('#compareMap'));if($('#todayMap'))buildMap($('#todayMap'),false);
 function colorMap(svg,counts,view,labeling=true){for(const p of svg.querySelectorAll('path')){const c=p.dataset.county,n=counts[c]||0;let desc=view==='network'?networkLabels[n]||networkLabels[0]:view==='nfa'?(n?'Workshop county, documented in 1958':'No mapped workshop in this source'):view==='all'?(n?fmt(n)+' catalog records':'No location facet in index'):(n?fmt(n)+' indexed reports':'No indexed report in this sample');p.setAttribute('fill',shade(n,view));p.classList.toggle('chosen',c===state.selected&&labeling);p.setAttribute('aria-label',c+' County: '+desc);p.querySelector('title').textContent=c+' County · '+desc}
 const label=svg.querySelector('[data-selection-label]');const f=features.find(f=>f.name===state.selected);if(labeling&&f){label.textContent=f.name;label.setAttribute('x',Math.max(50,Math.min(950,f.cx)));label.setAttribute('y',Math.max(34,f.cy-10));label.setAttribute('visibility','visible');}else label.setAttribute('visibility','hidden')}
@@ -71,7 +71,7 @@ if($('#topCountyBars'))for(const [name,n] of Object.entries(D.coverage).sort((a,
 const maxDec=Math.max(...D.decades.map(d=>d.count));if($('#decadeChart'))for(const d of D.decades){const bar=E('div','decade');bar.innerHTML='<strong>'+fmt(d.count)+'</strong><div class="col" style="--height:'+Math.round(d.count/maxDec*110)+'px"></div><span>'+d.year+'s</span>';$('#decadeChart').append(bar)}
 /* Evidence-aware chapter/Extension analysis, separate from the archival-count views. */
 const networkRows=D.network||[];
-const networkColors=['#dfdacf','#d6ab51','#8db3c2','#467e9b','#a44c31','#668a68','#185742','#b6c7a0'];
+const networkColors=['#e2ded3','#efbb38','#8db3c2','#467e9b','#a44c31','#668a68','#185742','#b6c7a0'];
 const networkLabels=['No matching evidence','Named chapter lead only','Extension records only','Chapter and Extension records (separate)','Local contact / intended joint audience','Vocational workshop evidence','Verified NFA participation','Full-text report lead (unreviewed)'];
 const kindLabel={participation:'Verified NFA participation',search_hit:'Unreviewed full-text hit',chapter:'Named chapter record',local_contact:'Local Extension contact',state_contact:'State Extension contact',workshop:'Vocational workshop',school:'School evidence',roster:'Roster source',four_h:'4-H source',map:'Historical map'};
 const regionRows=(county,year=null)=>networkRows.filter(r=>(!county||r.county===county)&&(year==null||r.year===year));
@@ -219,7 +219,7 @@ function renderCommunity(){
  for(const p of map.querySelectorAll('path')){
   let name=p.dataset.county,a=group.get(name)||[],g=a.filter(r=>r.kind==='fundraising').length,y=a.filter(r=>r.kind==='yearbook').length;
   let desc=name+' County · '+g+' NFA donor headings · '+y+' yearbook leads · '+a.length+' total mapped entries';
-  p.setAttribute('fill',g&&y?'#674d79':g?'#a36a2b':y?'#789bae':a.length?'#d6ba7d':'#dfdacf');
+  p.setAttribute('fill',g&&y?'#674d79':g?'#d2a125':y?'#789bae':a.length?'#f2df9b':'#e2ded3');
   p.setAttribute('aria-label',desc);p.querySelector('title').textContent=desc;p.classList.toggle('chosen',c===name);
  }
  let f=features.find(f=>f.name===c),label=map.querySelector('[data-selection-label]');if(f){label.textContent=f.name;label.setAttribute('x',Math.max(50,Math.min(950,f.cx)));label.setAttribute('y',Math.max(34,f.cy-10));label.setAttribute('visibility','visible')}else label.setAttribute('visibility','hidden');
@@ -237,7 +237,7 @@ function initCommunity(){
  for(const c of countyNames){let o=E('option','',c+' County');o.value=c;county.append(o)}
  for(const y of dates(expansionRows)){let o=E('option','',String(y));o.value=y;year.append(o)}
  const map=$('#communityMap');
- for(const f of features){let path=S('path',{d:f.path,fill:'#dfdacf','fill-rule':'evenodd','data-county':f.name,role:'button',tabindex:'0'});path.classList.add('county-path');
+ for(const f of features){let path=S('path',{d:f.path,fill:'#e2ded3','fill-rule':'evenodd','data-county':f.name,role:'button',tabindex:'0'});path.classList.add('county-path');
  let click=()=>{county.value=f.name;communityPageIndex=0;renderCommunity()};path.addEventListener('click',click);path.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();click()}});
  let title=S('title');title.textContent=f.name+' County';path.append(title);map.append(path)}
  map.append(S('text',{class:'map-label-svg','data-selection-label':'true','text-anchor':'middle',visibility:'hidden'}));
@@ -253,7 +253,7 @@ function initCommunity(){
 /* Chapter-source atlas: observations, not a count of chartered chapters. */
 const chapterSourceRows=(D.chapterIndex||[]).map(r=>({...r,county:countySet.has(r.county)?r.county:''}));
 const chapterKinds={chapter_record:'Chapter record',fundraising:'NFA donor-ledger heading',convention:'State convention program',extension:'Verified Extension-linked NFA group'};
-const chapterPalette=['#e2dccf','#cbd9ba','#8fba92','#4e876b','#1c5747'];
+const chapterPalette=['#e2ded3','#f9e9b1','#f1d170','#d7a52e','#65460f'];
 let chapterPageIndex=0;
 function chapterColor(n){return chapterPalette[n===0?0:n===1?1:n===2?2:n<=4?3:4]}
 function chapterBaseRows(){
